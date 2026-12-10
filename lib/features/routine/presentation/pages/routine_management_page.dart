@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nae_mo/core/errors/failure.dart';
 import 'package:nae_mo/core/utils/result.dart';
+import 'package:nae_mo/features/routine/data/repositories/routine_repository_impl.dart';
 import 'package:nae_mo/features/routine/domain/entities/routine_definition.dart';
 import 'package:nae_mo/features/routine/domain/entities/routine_rule.dart';
 import 'package:nae_mo/features/routine/domain/usecases/routine_use_cases.dart';
@@ -13,10 +14,13 @@ typedef RoutineLoader = Future<Result<List<RoutineDefinition>>> Function();
 typedef RoutineCreator = Future<Result<RoutineDefinition>> Function(
   RoutineDefinition routine,
 );
+typedef RoutineDeleter = Future<Result<void>> Function(String id);
+typedef _EditorResult = ({RoutineDefinition? saved, bool deleted});
 
 const _navy = Color(0xFF2E4175);
 const _border = Color(0xFFE4E7EC);
 const _muted = Color(0xFF667085);
+const _destructive = Color(0xFFB42318);
 
 class RoutineManagementPage extends ConsumerStatefulWidget {
   const RoutineManagementPage({
@@ -24,6 +28,8 @@ class RoutineManagementPage extends ConsumerStatefulWidget {
     required this.onClose,
     this.loader,
     this.creator,
+    this.updater,
+    this.deleter,
     this.categoryLoader,
     this.onChanged,
     super.key,
@@ -33,6 +39,8 @@ class RoutineManagementPage extends ConsumerStatefulWidget {
   final VoidCallback onClose;
   final RoutineLoader? loader;
   final RoutineCreator? creator;
+  final RoutineCreator? updater;
+  final RoutineDeleter? deleter;
   final NewItemCategoryLoader? categoryLoader;
   final VoidCallback? onChanged;
 
@@ -72,24 +80,42 @@ class _RoutineManagementPageState extends ConsumerState<RoutineManagementPage> {
     });
   }
 
-  Future<void> _showCreate() async {
-    final create =
-        widget.creator ?? ref.read(createRoutineUseCaseProvider).call;
-    final saved = await showModalBottomSheet<RoutineDefinition>(
+  Future<void> _showEditor([RoutineDefinition? routine]) async {
+    final save = routine == null
+        ? widget.creator ?? ref.read(createRoutineUseCaseProvider).call
+        : widget.updater ?? ref.read(updateRoutineUseCaseProvider).call;
+    final delete = routine == null
+        ? null
+        : widget.deleter ?? ref.read(routineRepositoryProvider).delete;
+    // The scroll-controlled sheet returns a result once the write succeeds.
+    // https://api.flutter.dev/flutter/material/showModalBottomSheet.html
+    final result = await showModalBottomSheet<_EditorResult>(
       context: context,
       backgroundColor: Colors.white,
       isDismissible: false,
       enableDrag: false,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _CreateRoutineSheet(
+      builder: (_) => _RoutineEditorSheet(
         initialDate: widget.initialDate,
-        create: create,
+        routine: routine,
+        save: save,
+        delete: delete == null ? null : () => delete(routine!.id),
         categoryLoader: widget.categoryLoader,
       ),
     );
-    if (!mounted || saved == null) return;
-    setState(() => _routines = [...?_routines, saved]);
+    if (!mounted || result == null) return;
+    final saved = result.saved;
+    setState(() {
+      if (result.deleted) {
+        _routines = _routines!.where((item) => item.id != routine!.id).toList();
+      } else if (saved != null) {
+        _routines = [
+          for (final item in _routines!) item.id == saved.id ? saved : item,
+          if (routine == null) saved,
+        ];
+      }
+    });
     widget.onChanged?.call();
   }
 
@@ -156,15 +182,20 @@ class _RoutineManagementPageState extends ConsumerState<RoutineManagementPage> {
                                 itemCount: _routines!.length,
                                 separatorBuilder: (_, __) =>
                                     const Divider(height: 1, color: _border),
-                                itemBuilder: (context, index) =>
-                                    _RoutineRow(routine: _routines![index]),
+                                itemBuilder: (context, index) {
+                                  final routine = _routines![index];
+                                  return _RoutineRow(
+                                    routine: routine,
+                                    onTap: () => _showEditor(routine),
+                                  );
+                                },
                               )),
             if (_routines != null)
               Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                   child: FilledButton.icon(
                     key: const Key('routineAddButton'),
-                    onPressed: _showCreate,
+                    onPressed: () => _showEditor(),
                     style: FilledButton.styleFrom(
                         backgroundColor: _navy,
                         minimumSize: const Size.fromHeight(52)),
@@ -179,32 +210,40 @@ class _RoutineManagementPageState extends ConsumerState<RoutineManagementPage> {
 }
 
 class _RoutineRow extends StatelessWidget {
-  const _RoutineRow({required this.routine});
+  const _RoutineRow({required this.routine, required this.onTap});
   final RoutineDefinition routine;
+  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final rule = routine.rule;
     final frequency = _frequencyName(rule.frequency);
     final mode =
         rule.creationMode == RoutineCreationMode.manual ? '수동 추가' : '자동 추가';
-    return Semantics(
+    return InkWell(
       key: Key('routineRow-${routine.id}'),
-      container: true,
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(routine.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: const Color(0xFF202124), fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(
-              '${routine.kind == TaskKind.event ? '일정' : 'Todo'} · $frequency · $mode',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: _muted)),
+        child: Row(children: [
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(routine.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: const Color(0xFF202124),
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(
+                    '${routine.kind == TaskKind.event ? '일정' : 'Todo'} · $frequency · $mode',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: _muted)),
+              ])),
+          const Icon(Icons.chevron_right_rounded, color: _muted),
         ]),
       ),
     );
@@ -219,22 +258,26 @@ String _frequencyName(RoutineFrequency frequency) => switch (frequency) {
       RoutineFrequency.custom => '사용자 정의',
     };
 
-class _CreateRoutineSheet extends ConsumerStatefulWidget {
-  const _CreateRoutineSheet({
+class _RoutineEditorSheet extends ConsumerStatefulWidget {
+  const _RoutineEditorSheet({
     required this.initialDate,
-    required this.create,
+    required this.routine,
+    required this.save,
+    this.delete,
     this.categoryLoader,
   });
   final DateTime initialDate;
-  final RoutineCreator create;
+  final RoutineDefinition? routine;
+  final RoutineCreator save;
+  final Future<Result<void>> Function()? delete;
   final NewItemCategoryLoader? categoryLoader;
 
   @override
-  ConsumerState<_CreateRoutineSheet> createState() =>
-      _CreateRoutineSheetState();
+  ConsumerState<_RoutineEditorSheet> createState() =>
+      _RoutineEditorSheetState();
 }
 
-class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
+class _RoutineEditorSheetState extends ConsumerState<_RoutineEditorSheet> {
   final _title = TextEditingController();
   final _interval = TextEditingController(text: '2');
   TaskKind _kind = TaskKind.todo;
@@ -246,10 +289,12 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
   RoutineIntervalUnit _unit = RoutineIntervalUnit.day;
   final _weekdays = <int>{};
   bool _timed = false;
-  TimeOfDay? _startTime;
-  TimeOfDay? _endTime;
+  int? _startMinute;
+  int? _endMinute;
   bool _saving = false;
-  bool _failed = false;
+  bool _deleting = false;
+  String? _error;
+  bool get _busy => _saving || _deleting;
 
   bool get _showsWeekdays =>
       _frequency == RoutineFrequency.weekly ||
@@ -277,22 +322,35 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
       categoryId: _categoryId,
       hasTime: _timed,
       isAllDay: _kind == TaskKind.event && !_timed,
-      startMinute: _timed && _startTime != null
-          ? _startTime!.hour * 60 + _startTime!.minute
-          : null,
-      endMinute: _timed && _endTime != null
-          ? _endTime!.hour * 60 + _endTime!.minute
-          : null,
+      startMinute: _timed ? _startMinute : null,
+      endMinute: _timed ? _endMinute : null,
     );
   }
 
-  bool get _canSave => !_saving && _draft('preview').validate() == null;
+  bool get _canSave => !_busy && _draft('preview').validate() == null;
 
   @override
   void initState() {
     super.initState();
     final local = widget.initialDate.toLocal();
     _start = DateTime(local.year, local.month, local.day);
+    final routine = widget.routine;
+    if (routine != null) {
+      final rule = routine.rule;
+      _title.text = routine.title;
+      _kind = routine.kind;
+      _categoryId = routine.categoryId;
+      _start = rule.startDate;
+      _end = rule.endDate;
+      _frequency = rule.frequency;
+      _creationMode = rule.creationMode;
+      _interval.text = rule.interval.toString();
+      _unit = rule.customUnit ?? RoutineIntervalUnit.day;
+      _weekdays.addAll(rule.weekdays);
+      _timed = routine.hasTime;
+      _startMinute = routine.startMinute;
+      _endMinute = routine.endMinute;
+    }
     _title.addListener(_onInputChanged);
     _interval.addListener(_onInputChanged);
   }
@@ -309,12 +367,12 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
   }
 
   void _onInputChanged() {
-    if (mounted) setState(() => _failed = false);
+    if (mounted) setState(() => _error = null);
   }
 
   void _set(VoidCallback update) => setState(() {
         update();
-        _failed = false;
+        _error = null;
       });
 
   Future<void> _chooseDate({required bool end}) async {
@@ -341,11 +399,10 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
   }
 
   Future<void> _chooseTime({required bool end}) async {
+    final minute = (end ? _endMinute : _startMinute) ?? (end ? 600 : 540);
     final selected = await showTimePicker(
         context: context,
-        initialTime: end
-            ? _endTime ?? const TimeOfDay(hour: 10, minute: 0)
-            : _startTime ?? const TimeOfDay(hour: 9, minute: 0),
+        initialTime: _timeOfDay(minute),
         builder: (context, child) => Theme(
               data: Theme.of(context).copyWith(
                   colorScheme:
@@ -353,33 +410,80 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
               child: child!,
             ));
     if (!mounted || selected == null) return;
+    final selectedMinute = selected.hour * 60 + selected.minute;
     _set(() {
       if (end) {
-        _endTime = selected;
+        _endMinute =
+            minute == 1440 && selectedMinute == 0 ? 1440 : selectedMinute;
       } else {
-        _startTime = selected;
+        _startMinute = selectedMinute;
       }
     });
   }
 
   Future<void> _save() async {
     if (!_canSave) return;
-    final routine = _draft(const Uuid().v4());
+    final routine = _draft(widget.routine?.id ?? const Uuid().v4());
     _set(() => _saving = true);
     Result<RoutineDefinition> result;
     try {
-      result = await widget.create(routine);
+      result = await widget.save(routine);
     } catch (_) {
       result = fail(const CacheFailure('routine create failed'));
     }
     if (!mounted) return;
     if (result.isSuccess) {
-      Navigator.of(context).pop(result.data!);
+      Navigator.of(context)
+          .pop<_EditorResult>((saved: result.data!, deleted: false));
       return;
     }
     setState(() {
       _saving = false;
-      _failed = true;
+      _error = '루틴을 저장하지 못했습니다. 다시 시도해 주세요.';
+    });
+  }
+
+  Future<void> _delete() async {
+    if (_busy) return;
+    // https://api.flutter.dev/flutter/material/showDialog.html
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('루틴을 삭제할까요?'),
+        content: Text('‘${widget.routine!.title}’ 루틴을 삭제합니다.\n'
+            '이미 추가된 일정과 Todo는 캘린더에 남습니다.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            key: const Key('routineDeleteConfirmButton'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: _destructive),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    _set(() => _deleting = true);
+    Result<void> result;
+    try {
+      result = await widget.delete!();
+    } catch (_) {
+      result = fail(const CacheFailure('routine delete failed'));
+    }
+    if (!mounted) return;
+    if (result.failure == null) {
+      Navigator.of(context).pop<_EditorResult>((saved: null, deleted: true));
+      return;
+    }
+    setState(() {
+      _deleting = false;
+      _error = '루틴을 삭제하지 못했습니다. 다시 시도해 주세요.';
     });
   }
 
@@ -396,7 +500,7 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
             ),
       ),
       child: PopScope(
-        canPop: !_saving,
+        canPop: !_busy,
         child: SizedBox(
           key: const Key('routineCreateSheet'),
           height: available * .92,
@@ -405,21 +509,20 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
             child: Column(children: [
               Row(children: [
                 Expanded(
-                    child: Text('새 루틴',
+                    child: Text(widget.routine == null ? '새 루틴' : '루틴 수정',
                         style: Theme.of(context)
                             .textTheme
                             .titleLarge
                             ?.copyWith(fontWeight: FontWeight.w700))),
                 IconButton(
                     key: const Key('routineCreateCloseButton'),
-                    onPressed:
-                        _saving ? null : () => Navigator.of(context).pop(),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
                     tooltip: '닫기',
                     icon: const Icon(Icons.close_rounded)),
               ]),
               Expanded(
                 child: AbsorbPointer(
-                    absorbing: _saving,
+                    absorbing: _busy,
                     child: SingleChildScrollView(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -636,36 +739,51 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
                                   child: OutlinedButton(
                                       key: const Key('routineStartTime'),
                                       onPressed: () => _chooseTime(end: false),
-                                      child: Text(_startTime == null
+                                      child: Text(_startMinute == null
                                           ? '시작 선택'
-                                          : _startTime!.format(context)))),
+                                          : _timeOfDay(_startMinute!)
+                                              .format(context)))),
                               const SizedBox(width: 8),
                               Expanded(
                                   child: OutlinedButton(
                                       key: const Key('routineEndTime'),
                                       onPressed: () => _chooseTime(end: true),
-                                      child: Text(_endTime == null
+                                      child: Text(_endMinute == null
                                           ? '종료 선택'
-                                          : _endTime!.format(context)))),
+                                          : _endMinute == 1440
+                                              ? '24:00'
+                                              : _timeOfDay(_endMinute!)
+                                                  .format(context)))),
                             ]),
                           if (_timed &&
-                              (_startTime == null ||
-                                  _endTime == null ||
-                                  (_startTime!.hour * 60 +
-                                          _startTime!.minute) >=
-                                      (_endTime!.hour * 60 + _endTime!.minute)))
+                              (_startMinute == null ||
+                                  _endMinute == null ||
+                                  _startMinute! >= _endMinute!))
                             const Text('종료 시각은 시작 시각보다 늦어야 합니다.',
                                 style: TextStyle(
                                     color: Color(0xFFB42318), fontSize: 12)),
                           const SizedBox(height: 24),
                         ]))),
               ),
-              if (_failed)
+              if (widget.routine != null)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('이미 추가된 일정과 Todo는 그대로 유지됩니다.',
+                      style: TextStyle(fontSize: 12, color: _muted)),
+                ),
+              if (_error != null)
                 Semantics(
                     key: const Key('routineCreateError'),
                     liveRegion: true,
-                    child: const Text('루틴을 저장하지 못했습니다. 다시 시도해 주세요.',
-                        style: TextStyle(color: Color(0xFFB42318)))),
+                    child: Text(_error!,
+                        style: const TextStyle(color: _destructive))),
+              if (widget.delete != null)
+                TextButton(
+                  key: const Key('routineDeleteButton'),
+                  onPressed: _busy ? null : _delete,
+                  style: TextButton.styleFrom(foregroundColor: _destructive),
+                  child: Text(_deleting ? '삭제 중' : '루틴 삭제'),
+                ),
               FilledButton(
                   key: const Key('routineCreateButton'),
                   onPressed: _canSave ? _save : null,
@@ -689,6 +807,9 @@ class _CreateRoutineSheetState extends ConsumerState<_CreateRoutineSheet> {
     );
   }
 }
+
+TimeOfDay _timeOfDay(int minute) =>
+    TimeOfDay(hour: (minute ~/ 60) % 24, minute: minute % 60);
 
 class _SelectButton extends StatelessWidget {
   const _SelectButton(
