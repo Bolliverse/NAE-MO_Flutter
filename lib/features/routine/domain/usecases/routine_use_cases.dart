@@ -22,10 +22,25 @@ class GetRoutinesUseCase {
   Future<Result<List<RoutineDefinition>>> call() => _repository.getAll();
 }
 
+class UpdateRoutineUseCase {
+  const UpdateRoutineUseCase(this._repository);
+  final RoutineRepository _repository;
+
+  Future<Result<RoutineDefinition>> call(RoutineDefinition routine) {
+    final failure = routine.validate();
+    if (failure != null) return Future.value(fail(failure));
+    return _repository.update(routine);
+  }
+}
+
 final createRoutineUseCaseProvider = Provider.autoDispose<CreateRoutineUseCase>(
   (ref) => CreateRoutineUseCase(ref.watch(routineRepositoryProvider)),
 );
 
 final getRoutinesUseCaseProvider = Provider.autoDispose<GetRoutinesUseCase>(
   (ref) => GetRoutinesUseCase(ref.watch(routineRepositoryProvider)),
+);
+
+final updateRoutineUseCaseProvider = Provider.autoDispose<UpdateRoutineUseCase>(
+  (ref) => UpdateRoutineUseCase(ref.watch(routineRepositoryProvider)),
 );

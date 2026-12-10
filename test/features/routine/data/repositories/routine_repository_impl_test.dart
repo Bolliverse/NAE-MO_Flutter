@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nae_mo/core/database/app_database.dart';
@@ -15,6 +15,7 @@ import 'package:nae_mo/features/routine/domain/entities/routine_definition.dart'
 import 'package:nae_mo/features/routine/domain/entities/routine_rule.dart';
 import 'package:nae_mo/features/routine/domain/usecases/routine_use_cases.dart';
 import 'package:nae_mo/features/task/domain/entities/task.dart';
+import 'package:nae_mo/features/task/domain/usecases/params/create_task_params.dart';
 import 'package:nae_mo/features/task/data/datasources/task_local_data_source_impl.dart';
 import 'package:nae_mo/features/task/data/mappers/task_mapper.dart';
 import 'package:nae_mo/features/task/data/repositories/task_repository_impl.dart';
@@ -215,6 +216,91 @@ void main() {
     expect(loaded.single.title, original.title);
   });
 
+  test('automatic rule edits add new dates and preserve existing task edits',
+      () async {
+    final original = _daily('auto', title: '운동', endDay: 2);
+    await repository.create(original);
+    final first = (await db.select(db.taskTable).get())
+        .singleWhere((item) => item.targetDate.day == 1);
+    await (db.update(db.taskTable)..where((row) => row.id.equals(first.id)))
+        .write(const TaskTableCompanion(
+      title: Value('개별 변경'),
+      isCompleted: Value(true),
+    ));
+    await (db.delete(db.taskTable)
+          ..where((row) => row.targetDate.equals(DateTime(2026, 10, 2))))
+        .go();
+
+    final updated = _daily('auto', title: '체조', endDay: 3);
+    expect((await repository.update(updated)).data!.title, '체조');
+    expect((await repository.update(updated)).failure, isNull);
+    final rows = await db.select(db.taskTable).get();
+    expect(rows.map((item) => item.targetDate.day), unorderedEquals([1, 3]));
+    final kept = rows.singleWhere((item) => item.id == first.id);
+    expect(kept.title, '개별 변경');
+    expect(kept.isCompleted, isTrue);
+    expect(rows.singleWhere((item) => item.targetDate.day == 3).title, '체조');
+  });
+
+  test('switching to automatic avoids duplicating a confirmed manual item',
+      () async {
+    await repository.create(_daily('switch', title: '산책'));
+    await db.into(db.taskTable).insert(TaskTableCompanion.insert(
+          id: 'confirmed',
+          title: '확정한 산책',
+          routineId: const Value('switch'),
+          targetDate: Value(DateTime(2026, 10, 1)),
+        ));
+
+    expect(
+      (await repository.update(_daily('switch', title: '산책', endDay: 2)))
+          .failure,
+      isNull,
+    );
+    final rows = await db.select(db.taskTable).get();
+    expect(rows.map((item) => item.targetDate.day), unorderedEquals([1, 2]));
+    expect(rows.singleWhere((item) => item.id == 'confirmed').title, '확정한 산책');
+  });
+
+  test('failed rule edit rolls back and rule deletion keeps linked tasks',
+      () async {
+    await repository.create(_daily('auto', title: '공부', endDay: 1));
+    final task = (await db.select(db.taskTable).get()).single;
+    await db.customStatement('''CREATE TRIGGER reject_more_tasks
+      BEFORE INSERT ON tasks WHEN NEW.title = '실패' BEGIN
+      SELECT RAISE(ABORT, 'simulated task failure'); END''');
+
+    expect(
+      (await repository.update(_daily('auto', title: '실패', endDay: 2))).failure,
+      isA<CacheFailure>(),
+    );
+    expect((await repository.getAll()).data!.single.title, '공부');
+    expect((await db.select(db.taskTable).get()).single, task);
+
+    expect((await repository.delete('auto')).failure, isNull);
+    expect((await repository.getAll()).data, isEmpty);
+    expect((await db.select(db.taskTable).get()).single,
+        task.copyWith(routineId: const Value(null)));
+  });
+
+  test('a stale confirmation cannot add an item after its rule is deleted',
+      () async {
+    final rule = _daily('manual', title: '산책');
+    await repository.create(rule);
+    final staleCandidate = CreateTaskParams(
+      title: rule.title,
+      kind: rule.kind,
+      targetDate: rule.rule.startDate,
+      routineId: rule.id,
+    );
+    await repository.delete(rule.id);
+    await expectLater(
+      TaskLocalDataSourceImpl(db).insert('stale', staleCandidate),
+      throwsA(isA<CacheException>()),
+    );
+    expect(await db.select(db.taskTable).get(), isEmpty);
+  });
+
   test('deleting a category clears Task and routine links atomically',
       () async {
     final category = (await db.select(db.categoryTable).get()).first;
@@ -264,6 +350,21 @@ void main() {
     expect((await repository.getAll()).data!.single.categoryId, category.id);
   });
 }
+
+RoutineDefinition _daily(String id, {required String title, int? endDay}) =>
+    RoutineDefinition(
+      rule: RoutineRule(
+        id: id,
+        startDate: DateTime(2026, 10, 1),
+        endDate: endDay == null ? null : DateTime(2026, 10, endDay),
+        frequency: RoutineFrequency.daily,
+        creationMode: endDay == null
+            ? RoutineCreationMode.manual
+            : RoutineCreationMode.automatic,
+      ),
+      title: title,
+      kind: TaskKind.todo,
+    );
 
 RoutineDefinition _routine({
   required String id,

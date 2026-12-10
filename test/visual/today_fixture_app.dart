@@ -105,6 +105,13 @@ class _UnusedRoutineRepository implements RoutineRepository {
   @override
   Future<Result<RoutineDefinition>> create(RoutineDefinition routine) =>
       throw UnimplementedError();
+
+  @override
+  Future<Result<RoutineDefinition>> update(RoutineDefinition routine) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<void>> delete(String id) => throw UnimplementedError();
 }
 
 class _FixtureAuthSessionRepository implements AuthSessionRepository {
