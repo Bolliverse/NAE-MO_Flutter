@@ -35,53 +35,13 @@ class RoutineRepositoryImpl implements RoutineRepository {
   Future<Result<RoutineDefinition>> create(RoutineDefinition routine) async {
     final validation = routine.validate();
     if (validation != null) return fail(validation);
-    final occurrences =
-        routine.rule.creationMode == RoutineCreationMode.automatic
-            ? const GetRoutineOccurrences()(
-                routine.rule,
-                from: routine.rule.startDate,
-                through: routine.rule.endDate!,
-              )
-            : success(const <RoutineOccurrence>[]);
-    if (occurrences.failure case final failure?) return fail(failure);
 
     try {
-      final weekdays = routine.rule.weekdays.toList()..sort();
-      // The definition and every automatic occurrence commit or roll back together.
-      // https://drift.simonbinder.eu/dart_api/transactions/
       final row = await _db.transaction(() async {
         final saved = await _db.into(_db.routineTable).insertReturning(
-              RoutineTableCompanion.insert(
-                id: routine.id,
-                title: routine.title.trim(),
-                kind: routine.kind.name,
-                categoryId: Value(routine.categoryId),
-                startDate: routine.rule.startDate,
-                endDate: Value(routine.rule.endDate),
-                frequency: routine.rule.frequency.name,
-                creationMode: routine.rule.creationMode.name,
-                interval: Value(routine.rule.interval),
-                customUnit: Value(routine.rule.customUnit?.name),
-                weekdays: Value(weekdays.join(',')),
-                hasTime: Value(routine.hasTime),
-                isAllDay: Value(routine.isAllDay),
-                startMinute: Value(routine.startMinute),
-                endMinute: Value(routine.endMinute),
-              ),
+              _definitionRow(routine).copyWith(id: Value(routine.id)),
             );
-        if (occurrences.data!.isNotEmpty) {
-          // Drift batches reuse the insert statement for each occurrence.
-          // https://drift.simonbinder.eu/dart_api/writes/#inserts
-          await _db.batch((batch) {
-            batch.insertAll(
-              _db.taskTable,
-              [
-                for (final occurrence in occurrences.data!)
-                  _automaticTask(routine, occurrence.date),
-              ],
-            );
-          });
-        }
+        await _insertOccurrences(routine, _automaticDates(routine.rule));
         return saved;
       });
       return success(_toEntity(row));
@@ -89,6 +49,103 @@ class RoutineRepositoryImpl implements RoutineRepository {
       return fail(const CacheFailure('루틴을 저장하지 못했습니다.'));
     }
   }
+
+  @override
+  Future<Result<RoutineDefinition>> update(RoutineDefinition routine) async {
+    final validation = routine.validate();
+    if (validation != null) return fail(validation);
+    try {
+      // Save the rule and new occurrences together.
+      // https://drift.simonbinder.eu/dart_api/transactions/
+      return await _db.transaction(() async {
+        final current = await _routineById(routine.id).getSingleOrNull();
+        if (current == null) {
+          return fail(const CacheFailure('루틴을 찾지 못했습니다.'));
+        }
+        final newDates = _automaticDates(routine.rule)
+          ..removeAll(_automaticDates(_toEntity(current).rule));
+        if (newDates.isNotEmpty) {
+          final existing = await (_db.select(_db.taskTable)
+                ..where((row) => row.routineId.equals(routine.id)))
+              .get();
+          newDates.removeAll(existing.map((task) => task.targetDate));
+        }
+        await (_db.update(_db.routineTable)
+              ..where((row) => row.id.equals(routine.id)))
+            .write(_definitionRow(routine));
+        await _insertOccurrences(routine, newDates);
+        return success(_toEntity(await _routineById(routine.id).getSingle()));
+      });
+    } catch (_) {
+      return fail(const CacheFailure('루틴을 수정하지 못했습니다.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> delete(String id) async {
+    try {
+      // Detach existing calendar items in the same transaction as rule deletion.
+      // https://drift.simonbinder.eu/dart_api/transactions/
+      await _db.transaction(() async {
+        await (_db.update(_db.taskTable)
+              ..where((row) => row.routineId.equals(id)))
+            .write(const TaskTableCompanion(routineId: Value(null)));
+        await (_db.delete(_db.routineTable)..where((row) => row.id.equals(id)))
+            .go();
+      });
+      return success(null);
+    } catch (_) {
+      return fail(const CacheFailure('루틴을 삭제하지 못했습니다.'));
+    }
+  }
+
+  SimpleSelectStatement<$RoutineTableTable, RoutineTableData> _routineById(
+    String id,
+  ) =>
+      _db.select(_db.routineTable)..where((row) => row.id.equals(id));
+
+  Future<void> _insertOccurrences(
+    RoutineDefinition routine,
+    Set<DateTime> dates,
+  ) async {
+    if (dates.isEmpty) return;
+    // https://drift.simonbinder.eu/dart_api/writes/#inserts
+    await _db.batch((batch) => batch.insertAll(_db.taskTable, [
+          for (final date in dates) _automaticTask(routine, date),
+        ]));
+  }
+}
+
+Set<DateTime> _automaticDates(RoutineRule rule) {
+  if (rule.creationMode != RoutineCreationMode.automatic) return {};
+  final occurrences = const GetRoutineOccurrences()(
+    rule,
+    from: rule.startDate,
+    through: rule.endDate!,
+  );
+  if (occurrences.failure case final failure?) throw failure;
+  return occurrences.data!.map((occurrence) => occurrence.date).toSet();
+}
+
+RoutineTableCompanion _definitionRow(RoutineDefinition routine) {
+  final rule = routine.rule;
+  final weekdays = rule.weekdays.toList()..sort();
+  return RoutineTableCompanion(
+    title: Value(routine.title.trim()),
+    kind: Value(routine.kind.name),
+    categoryId: Value(routine.categoryId),
+    startDate: Value(rule.startDate),
+    endDate: Value(rule.endDate),
+    frequency: Value(rule.frequency.name),
+    creationMode: Value(rule.creationMode.name),
+    interval: Value(rule.interval),
+    customUnit: Value(rule.customUnit?.name),
+    weekdays: Value(weekdays.join(',')),
+    hasTime: Value(routine.hasTime),
+    isAllDay: Value(routine.isAllDay),
+    startMinute: Value(routine.startMinute),
+    endMinute: Value(routine.endMinute),
+  );
 }
 
 TaskTableCompanion _automaticTask(RoutineDefinition routine, DateTime date) {
