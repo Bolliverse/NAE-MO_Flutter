@@ -109,6 +109,12 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
       return await _db.transaction(() async {
         final routineId = params.routineId;
         if (routineId != null) {
+          final routine = await (_db.select(_db.routineTable)
+                ..where((row) => row.id.equals(routineId)))
+              .getSingleOrNull();
+          if (routine == null) {
+            throw const CacheException('루틴을 찾지 못했습니다.');
+          }
           final existing = await (_db.select(_db.taskTable)
                 ..where((t) =>
                     t.routineId.equals(routineId) &
