@@ -3,6 +3,8 @@ import 'package:nae_mo/core/utils/result.dart';
 import 'package:nae_mo/features/routine/data/repositories/routine_repository_impl.dart';
 import 'package:nae_mo/features/routine/domain/entities/routine_definition.dart';
 import 'package:nae_mo/features/routine/domain/repositories/routine_repository.dart';
+import 'package:nae_mo/features/task/domain/entities/task.dart';
+import 'package:nae_mo/features/task/domain/usecases/params/update_task_params.dart';
 
 class CreateRoutineUseCase {
   const CreateRoutineUseCase(this._repository);
@@ -43,4 +45,9 @@ final getRoutinesUseCaseProvider = Provider.autoDispose<GetRoutinesUseCase>(
 
 final updateRoutineUseCaseProvider = Provider.autoDispose<UpdateRoutineUseCase>(
   (ref) => UpdateRoutineUseCase(ref.watch(routineRepositoryProvider)),
+);
+
+final editRecurringItemsProvider = Provider.autoDispose<
+    Future<Result<Task>> Function(UpdateTaskParams, RecurringEditScope)>(
+  (ref) => ref.watch(routineRepositoryProvider).editRecurringItems,
 );
