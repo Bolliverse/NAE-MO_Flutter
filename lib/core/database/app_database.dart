@@ -15,7 +15,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? conn.openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -82,6 +82,13 @@ class AppDatabase extends _$AppDatabase {
           from2To3: (m, schema) async {
             await m.createTable(schema.routines);
             await m.addColumn(schema.tasks, schema.tasks.routineId);
+          },
+          from3To4: (m, schema) async {
+            await m.addColumn(schema.routines, schema.routines.activeFrom);
+            await m.addColumn(schema.tasks, schema.tasks.occurrenceDate);
+            // Previously stored items only recorded their current date.
+            await customStatement('UPDATE tasks SET occurrence_date = '
+                'target_date WHERE routine_id IS NOT NULL');
           },
         ),
       );

@@ -11,6 +11,9 @@ class RoutineTable extends Table {
   TextColumn get categoryId => text().nullable()();
 
   DateTimeColumn get startDate => dateTime()();
+
+  /// Lower bound for a split rule with the original recurrence anchor.
+  DateTimeColumn get activeFrom => dateTime().nullable()();
   DateTimeColumn get endDate => dateTime().nullable()();
   TextColumn get frequency => text()();
   TextColumn get creationMode => text()();
