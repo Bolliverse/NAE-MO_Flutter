@@ -14,6 +14,9 @@ class TaskTable extends Table {
 
   /// Links a materialized occurrence back to its routine definition.
   TextColumn get routineId => text().nullable()();
+
+  /// The occurrence's original day, even when moved in the calendar.
+  DateTimeColumn get occurrenceDate => dateTime().nullable()();
   BoolColumn get isCompleted => boolean().withDefault(const Constant(false))();
   BoolColumn get hasTime => boolean().withDefault(const Constant(false))();
   DateTimeColumn get startDateTime => dateTime().nullable()();
