@@ -57,8 +57,7 @@ class _FixtureSelectedDate extends SelectedDate {
 }
 
 class _FixtureManualRoutineCandidates extends GetManualRoutineCandidates {
-  _FixtureManualRoutineCandidates()
-      : super(_UnusedRoutineRepository(), _UnusedTaskRepository());
+  _FixtureManualRoutineCandidates() : super(_UnusedRoutineRepository());
 
   @override
   Future<Result<List<ManualRoutineCandidate>>> call(
@@ -112,6 +111,17 @@ class _UnusedRoutineRepository implements RoutineRepository {
 
   @override
   Future<Result<void>> delete(String id) => throw UnimplementedError();
+
+  @override
+  Future<Result<Set<String>>> getClaimedRoutineIds(DateTime date) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<Task>> editRecurringItems(
+    UpdateTaskParams params,
+    RecurringEditScope scope,
+  ) =>
+      throw UnimplementedError();
 }
 
 class _FixtureAuthSessionRepository implements AuthSessionRepository {

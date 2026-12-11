@@ -303,11 +303,16 @@ class _RoutineEditorSheetState extends ConsumerState<_RoutineEditorSheet> {
 
   RoutineDefinition _draft(String id) {
     final start = _start.toLocal();
+    final anchor = DateTime(start.year, start.month, start.day);
     final end = _end?.toLocal();
+    final previousBoundary = widget.routine?.rule.activeFrom;
     return RoutineDefinition(
       rule: RoutineRule(
         id: id,
-        startDate: DateTime(start.year, start.month, start.day),
+        startDate: anchor,
+        activeFrom: previousBoundary != null && previousBoundary.isAfter(anchor)
+            ? previousBoundary
+            : null,
         endDate: end == null ? null : DateTime(end.year, end.month, end.day),
         frequency: _frequency,
         creationMode: _creationMode,
@@ -656,6 +661,13 @@ class _RoutineEditorSheetState extends ConsumerState<_RoutineEditorSheet> {
                           ],
                           const SizedBox(height: 20),
                           const _Label('기간'),
+                          if (widget.routine?.rule.activeFrom
+                              case final boundary?)
+                            Text(
+                              '${boundary.year}.${boundary.month}.${boundary.day}부터 적용',
+                              style:
+                                  const TextStyle(color: _muted, fontSize: 12),
+                            ),
                           const SizedBox(height: 8),
                           OutlinedButton(
                               key: const Key('routineStartDate'),

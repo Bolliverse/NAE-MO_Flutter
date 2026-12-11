@@ -26,7 +26,7 @@ void main() {
       dataSource: TaskLocalDataSourceImpl(database),
       mapper: const TaskMapper(),
     );
-    candidates = GetManualRoutineCandidates(routines, tasks);
+    candidates = GetManualRoutineCandidates(routines);
     confirm = ConfirmManualRoutineCandidate(
       candidates,
       CreateTaskUseCase(tasks),

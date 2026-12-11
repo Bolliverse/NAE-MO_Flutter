@@ -14,6 +14,7 @@ class RoutineRule {
     required this.frequency,
     required this.creationMode,
     this.endDate,
+    this.activeFrom,
     this.interval = 1,
     this.customUnit,
     Set<int> weekdays = const {},
@@ -22,6 +23,7 @@ class RoutineRule {
   final String id;
   final DateTime startDate;
   final DateTime? endDate;
+  final DateTime? activeFrom;
   final RoutineFrequency frequency;
   final RoutineCreationMode creationMode;
   final int interval;
@@ -33,11 +35,17 @@ class RoutineRule {
       return const ValidationFailure('루틴 ID가 필요합니다.');
     }
     if (!_isLocalMidnight(startDate) ||
-        (endDate != null && !_isLocalMidnight(endDate!))) {
+        (endDate != null && !_isLocalMidnight(endDate!)) ||
+        (activeFrom != null && !_isLocalMidnight(activeFrom!))) {
       return const ValidationFailure('루틴 날짜는 현지 자정이어야 합니다.');
     }
     if (endDate != null && endDate!.isBefore(startDate)) {
       return const ValidationFailure('종료일은 시작일보다 빠를 수 없습니다.');
+    }
+    if (activeFrom != null &&
+        (activeFrom!.isBefore(startDate) ||
+            (endDate != null && endDate!.isBefore(activeFrom!)))) {
+      return const ValidationFailure('반복 적용 기간을 확인해 주세요.');
     }
     if (endDate == null && creationMode == RoutineCreationMode.automatic) {
       return const ValidationFailure('종료일 없는 루틴은 수동 추가만 가능합니다.');

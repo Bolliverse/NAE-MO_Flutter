@@ -35,9 +35,9 @@ class GetRoutineOccurrences {
       return fail(const ValidationFailure('조회 종료일은 시작일보다 빠를 수 없습니다.'));
     }
 
-    final first = firstRequested.isBefore(rule.startDate)
-        ? rule.startDate
-        : firstRequested;
+    final lowerBound = rule.activeFrom ?? rule.startDate;
+    final first =
+        firstRequested.isBefore(lowerBound) ? lowerBound : firstRequested;
     final last = rule.endDate != null && lastRequested.isAfter(rule.endDate!)
         ? rule.endDate!
         : lastRequested;
