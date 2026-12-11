@@ -279,8 +279,12 @@ void main() {
 
     expect((await repository.delete('auto')).failure, isNull);
     expect((await repository.getAll()).data, isEmpty);
-    expect((await db.select(db.taskTable).get()).single,
-        task.copyWith(routineId: const Value(null)));
+    expect(
+        (await db.select(db.taskTable).get()).single,
+        task.copyWith(
+          routineId: const Value(null),
+          occurrenceDate: const Value(null),
+        ));
   });
 
   test('a stale confirmation cannot add an item after its rule is deleted',
