@@ -10,6 +10,73 @@ import 'package:nae_mo/features/routine/presentation/pages/routine_management_pa
 import 'package:nae_mo/features/task/domain/entities/task.dart';
 
 void main() {
+  testWidgets('editing reuses the stored rule id and replaces its list row',
+      (tester) async {
+    RoutineDefinition? submitted;
+    var changes = 0;
+    await _pump(
+      tester,
+      loader: () async => result.success([_routine('existing', '아침 운동')]),
+      updater: (rule) async {
+        submitted = rule;
+        return result.success(rule);
+      },
+      onChanged: () => changes++,
+    );
+    await tester.tap(find.byKey(const Key('routineRow-existing')));
+    await tester.pumpAndSettle();
+    expect(find.text('루틴 수정'), findsOneWidget);
+    expect(find.text('아침 운동'), findsWidgets);
+    await tester.enterText(find.byKey(const Key('routineTitleField')), '저녁 운동');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('routineCreateButton')));
+    await tester.pumpAndSettle();
+    expect(submitted!.id, 'existing');
+    expect(submitted!.rule.startDate, DateTime(2026, 9, 30));
+    expect(find.text('아침 운동'), findsNothing);
+    expect(find.text('저녁 운동'), findsOneWidget);
+    expect(changes, 1);
+  });
+
+  testWidgets('routine deletion can be canceled and retried on failure',
+      (tester) async {
+    final deleted = <String>[];
+    var changes = 0;
+    await _pump(
+      tester,
+      loader: () async => result.success([_routine('existing', '아침 운동')]),
+      updater: (rule) async => result.success(rule),
+      deleter: (id) async {
+        deleted.add(id);
+        return deleted.length == 1
+            ? result.fail(const CacheFailure('test failure'))
+            : result.success(null);
+      },
+      onChanged: () => changes++,
+    );
+    await tester.tap(find.byKey(const Key('routineRow-existing')));
+    await tester.pumpAndSettle();
+    final delete = find.byKey(const Key('routineDeleteButton'));
+    final confirm = find.byKey(const Key('routineDeleteConfirmButton'));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(deleted, isEmpty);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      if (attempt == 0) {
+        expect(find.textContaining('삭제하지 못했습니다'), findsOneWidget);
+        expect(changes, 0);
+      }
+    }
+    expect(deleted, ['existing', 'existing']);
+    expect(find.byKey(const Key('routineEmptyState')), findsOneWidget);
+    expect(changes, 1);
+  });
   testWidgets('loads routines, closes, and retries a failed read',
       (tester) async {
     var calls = 0;
@@ -302,6 +369,8 @@ Future<void> _pump(
   WidgetTester tester, {
   RoutineLoader? loader,
   RoutineCreator? creator,
+  RoutineCreator? updater,
+  RoutineDeleter? deleter,
   VoidCallback? onClose,
   VoidCallback? onChanged,
 }) async {
@@ -313,6 +382,8 @@ Future<void> _pump(
       onChanged: onChanged,
       loader: loader ?? () async => result.success(const <RoutineDefinition>[]),
       creator: creator ?? (routine) async => result.success(routine),
+      updater: updater,
+      deleter: deleter,
       categoryLoader: () async => result.success(const []),
     ),
   )));

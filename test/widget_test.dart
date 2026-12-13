@@ -968,6 +968,17 @@ class _MemoryRoutineRepository implements RoutineRepository {
   final created = <RoutineDefinition>[];
 
   @override
+  Future<Result<Set<String>>> getClaimedRoutineIds(DateTime date) async =>
+      success(<String>{});
+
+  @override
+  Future<Result<domain.Task>> editRecurringItems(
+    UpdateTaskParams params,
+    RecurringEditScope scope,
+  ) =>
+      throw UnimplementedError();
+
+  @override
   Future<Result<List<RoutineDefinition>>> getAll() async =>
       success(List.unmodifiable(created));
 
@@ -975,6 +986,20 @@ class _MemoryRoutineRepository implements RoutineRepository {
   Future<Result<RoutineDefinition>> create(RoutineDefinition routine) async {
     created.add(routine);
     return success(routine);
+  }
+
+  @override
+  Future<Result<RoutineDefinition>> update(RoutineDefinition routine) async {
+    final index = created.indexWhere((item) => item.id == routine.id);
+    if (index < 0) return fail(const CacheFailure('루틴을 찾지 못했습니다.'));
+    created[index] = routine;
+    return success(routine);
+  }
+
+  @override
+  Future<Result<void>> delete(String id) async {
+    created.removeWhere((item) => item.id == id);
+    return success(null);
   }
 }
 

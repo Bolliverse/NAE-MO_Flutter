@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nae_mo/core/errors/failure.dart';
 import 'package:nae_mo/core/utils/result.dart';
+import 'package:nae_mo/features/routine/domain/usecases/routine_use_cases.dart';
 import 'package:nae_mo/features/task/domain/entities/task.dart';
 import 'package:nae_mo/features/task/domain/usecases/create_task_use_case.dart';
 import 'package:nae_mo/features/task/domain/usecases/delete_task_use_case.dart';
@@ -49,7 +50,11 @@ CreateTaskParams buildNewItemParams({
     categoryId: categoryId,
     hasTime: hasTime,
     startDateTime: hasTime ? at(draft.startTime) : null,
-    endDateTime: hasTime ? at(draft.endTime) : null,
+    endDateTime: !hasTime
+        ? null
+        : draft.endsAtMidnight
+            ? DateTime(date.year, date.month, date.day + 1)
+            : at(draft.endTime),
     isAllDay: draft.activeMode == NewItemTimeMode.allDay,
   );
 }
@@ -91,13 +96,17 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
   NewItemScheduleDraft _draft = const NewItemScheduleDraft();
   String? _selectedCategoryId;
   bool _isSaving = false;
+  bool _choosingScope = false;
   bool _saveFailed = false;
+  String? _saveError;
   bool _isDeleting = false;
   bool _deleteFailed = false;
   late DateTime _date;
 
   bool get _canSave {
-    if (_isSaving || _titleController.text.trim().isEmpty) return false;
+    if (_isSaving || _choosingScope || _titleController.text.trim().isEmpty) {
+      return false;
+    }
     if (!_draft.showsTimeFields) return true;
     return _draft.startTime != null &&
         _draft.endTime != null &&
@@ -124,6 +133,8 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
         endTime: task.endDateTime == null
             ? null
             : TimeOfDay.fromDateTime(task.endDateTime!.toLocal()),
+        endsAtMidnight: task.endDateTime ==
+            DateTime(_date.year, _date.month, _date.day + 1),
       );
     }
     _titleController.addListener(_onTitleChanged);
@@ -170,7 +181,7 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                         child: Text(
-                          '항목을 저장하지 못했습니다. 다시 시도해 주세요.',
+                          _saveError ?? '항목을 저장하지 못했습니다. 다시 시도해 주세요.',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: const Color(0xFFB42318),
@@ -286,6 +297,7 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
                               _TimeRangeFields(
                                 startTime: _draft.startTime,
                                 endTime: _draft.endTime,
+                                endsAtMidnight: _draft.endsAtMidnight,
                                 error: _draft.timeRangeError,
                                 onSelectStart: () => _selectTime(isStart: true),
                                 onSelectEnd: () => _selectTime(isStart: false),
@@ -363,6 +375,7 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
     if (!mounted) return;
     setState(() {
       _saveFailed = false;
+      _saveError = null;
       _deleteFailed = false;
     });
   }
@@ -377,41 +390,54 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
 
   Future<void> _save() async {
     if (!_canSave) return;
-    setState(() {
-      _isSaving = true;
-      _saveFailed = false;
-      _deleteFailed = false;
-    });
-
+    final task = widget.initialTask;
     final params = buildNewItemParams(
       title: _titleController.text,
       selectedDate: _date,
       draft: _draft,
       categoryId: _selectedCategoryId,
     );
+    var scope = RecurringEditScope.thisItem;
+    if (task?.routineId != null) {
+      setState(() => _choosingScope = true);
+      final picked = await _chooseRecurringScope(
+        dateChanged: params.targetDate != task!.targetDate,
+      );
+      if (!mounted) return;
+      setState(() => _choosingScope = false);
+      if (picked == null) return;
+      scope = picked;
+    }
+    setState(() {
+      _isSaving = true;
+      _saveFailed = false;
+      _deleteFailed = false;
+    });
 
     Result<Task> result;
     try {
-      final task = widget.initialTask;
       if (task == null) {
         result = await (widget.saver ??
             ref.read(createTaskUseCaseProvider).call)(params);
       } else {
-        result =
-            await (widget.updater ?? ref.read(updateTaskUseCaseProvider).call)(
-          UpdateTaskParams(
-            id: task.id,
-            title: params.title,
-            targetDate: params.targetDate,
-            categoryId: params.categoryId,
-            clearCategory: params.categoryId == null,
-            hasTime: params.hasTime,
-            startDateTime: params.startDateTime,
-            endDateTime: params.endDateTime,
-            isAllDay: params.isAllDay,
-            clearTime: !params.hasTime,
-          ),
+        final update = UpdateTaskParams(
+          id: task.id,
+          title: params.title,
+          targetDate: params.targetDate,
+          categoryId: params.categoryId,
+          clearCategory: params.categoryId == null,
+          hasTime: params.hasTime,
+          startDateTime: params.startDateTime,
+          endDateTime: params.endDateTime,
+          isAllDay: params.isAllDay,
+          clearTime: !params.hasTime,
         );
+        result = scope == RecurringEditScope.thisItem
+            ? await (widget.updater ??
+                ref.read(updateTaskUseCaseProvider).call)(
+                update,
+              )
+            : await ref.read(editRecurringItemsProvider)(update, scope);
       }
     } catch (_) {
       result = fail(const CacheFailure('new item save failed'));
@@ -426,7 +452,52 @@ class _NewItemPageState extends ConsumerState<NewItemPage> {
     setState(() {
       _isSaving = false;
       _saveFailed = true;
+      _saveError =
+          result.failure is ValidationFailure ? result.failure!.message : null;
     });
+  }
+
+  Future<RecurringEditScope?> _chooseRecurringScope({
+    required bool dateChanged,
+  }) {
+    // Resolve the scope before writing any changes.
+    // https://api.flutter.dev/flutter/material/showDialog.html
+    return showDialog<RecurringEditScope>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('어느 항목에 적용할까요?'),
+        children: [
+          if (dateChanged)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('날짜 이동은 이 항목에만 적용할 수 있어요.'),
+            ),
+          for (final scope in RecurringEditScope.values)
+            SimpleDialogOption(
+              key: Key('recurringEditScope-${scope.name}'),
+              onPressed: dateChanged && scope != RecurringEditScope.thisItem
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(scope),
+              child: Text(
+                switch (scope) {
+                  RecurringEditScope.thisItem => '이 항목만',
+                  RecurringEditScope.thisAndFollowing => '이 항목과 이후',
+                  RecurringEditScope.all => '전체 반복',
+                },
+                style: dateChanged && scope != RecurringEditScope.thisItem
+                    ? TextStyle(color: Theme.of(dialogContext).disabledColor)
+                    : null,
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('취소'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _confirmDelete() async {
@@ -777,6 +848,7 @@ class _TimeRangeFields extends StatelessWidget {
   const _TimeRangeFields({
     required this.startTime,
     required this.endTime,
+    required this.endsAtMidnight,
     required this.error,
     required this.onSelectStart,
     required this.onSelectEnd,
@@ -784,6 +856,7 @@ class _TimeRangeFields extends StatelessWidget {
 
   final TimeOfDay? startTime;
   final TimeOfDay? endTime;
+  final bool endsAtMidnight;
   final String? error;
   final VoidCallback onSelectStart;
   final VoidCallback onSelectEnd;
@@ -800,6 +873,7 @@ class _TimeRangeFields extends StatelessWidget {
       key: const Key('newItemEndTimeButton'),
       label: '종료',
       value: endTime,
+      displayValue: endsAtMidnight ? '24:00' : null,
       onTap: onSelectEnd,
     );
     final useColumn = MediaQuery.textScalerOf(context).scale(1) > 1.4;
@@ -842,19 +916,21 @@ class _TimePickerButton extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
+    this.displayValue,
     super.key,
   });
 
   final String label;
   final TimeOfDay? value;
+  final String? displayValue;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final displayValue = value == null ? '선택' : _formatTime(value!);
+    final text = displayValue ?? (value == null ? '선택' : _formatTime(value!));
 
     return Semantics(
-      label: '$label 시간 $displayValue',
+      label: '$label 시간 $text',
       button: true,
       onTap: onTap,
       child: ExcludeSemantics(
@@ -887,7 +963,7 @@ class _TimePickerButton extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      displayValue,
+                      text,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                             color: const Color(0xFF202124),
                             fontWeight: FontWeight.w700,

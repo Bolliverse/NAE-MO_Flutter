@@ -561,7 +561,7 @@ class _UnusedRoutineRepository extends Fake implements RoutineRepository {}
 
 class _EmptyManualRoutineCandidates extends GetManualRoutineCandidates {
   _EmptyManualRoutineCandidates(this.candidates)
-      : super(_UnusedRoutineRepository(), _UnusedTaskRepository());
+      : super(_UnusedRoutineRepository());
 
   final List<ManualRoutineCandidate> candidates;
 

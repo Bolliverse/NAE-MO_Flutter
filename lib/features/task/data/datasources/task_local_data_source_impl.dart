@@ -109,10 +109,21 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
       return await _db.transaction(() async {
         final routineId = params.routineId;
         if (routineId != null) {
+          final routine = await (_db.select(_db.routineTable)
+                ..where((row) => row.id.equals(routineId)))
+              .getSingleOrNull();
+          final date = _dateOnly(params.targetDate);
+          if (routine == null ||
+              date.isBefore(routine.activeFrom ?? routine.startDate) ||
+              (routine.endDate != null && date.isAfter(routine.endDate!))) {
+            throw const CacheException('루틴을 찾지 못했습니다.');
+          }
           final existing = await (_db.select(_db.taskTable)
                 ..where((t) =>
                     t.routineId.equals(routineId) &
-                    t.targetDate.equals(_dateOnly(params.targetDate))))
+                    (t.occurrenceDate.equals(date) |
+                        (t.occurrenceDate.isNull() &
+                            t.targetDate.equals(date)))))
               .getSingleOrNull();
           if (existing != null) return existing;
         }
@@ -124,6 +135,11 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                 targetDate: Value(_dateOnly(params.targetDate)),
                 categoryId: Value(params.categoryId),
                 routineId: Value(params.routineId),
+                occurrenceDate: Value(
+                  params.routineId == null
+                      ? null
+                      : _dateOnly(params.targetDate),
+                ),
                 hasTime: Value(params.hasTime),
                 startDateTime: Value(params.startDateTime),
                 endDateTime: Value(params.endDateTime),
@@ -149,6 +165,10 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
           targetDate: Value(
             _dateOnly(params.targetDate ?? current.targetDate),
           ),
+          occurrenceDate:
+              current.routineId != null && current.occurrenceDate == null
+                  ? Value(current.targetDate)
+                  : const Value.absent(),
           categoryId: Value(params.clearCategory
               ? null
               : params.categoryId ?? current.categoryId),

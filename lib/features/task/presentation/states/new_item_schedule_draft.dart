@@ -19,6 +19,7 @@ class NewItemScheduleDraft {
     this.todoMode = NewItemTimeMode.untimed,
     this.startTime,
     this.endTime,
+    this.endsAtMidnight = false,
   });
 
   static const invalidTimeRangeMessage = '종료 시간은 시작 시간보다 늦어야 합니다.';
@@ -28,6 +29,7 @@ class NewItemScheduleDraft {
   final NewItemTimeMode todoMode;
   final TimeOfDay? startTime;
   final TimeOfDay? endTime;
+  final bool endsAtMidnight;
 
   NewItemTimeMode get activeMode => switch (kind) {
         NewItemKind.event => eventMode,
@@ -40,7 +42,7 @@ class NewItemScheduleDraft {
     if (!showsTimeFields || startTime == null || endTime == null) return null;
 
     final startMinutes = _minutes(startTime!);
-    final endMinutes = _minutes(endTime!);
+    final endMinutes = endsAtMidnight ? 1440 : _minutes(endTime!);
     return endMinutes <= startMinutes ? invalidTimeRangeMessage : null;
   }
 
@@ -61,7 +63,10 @@ class NewItemScheduleDraft {
   }
 
   NewItemScheduleDraft withEndTime(TimeOfDay value) {
-    return _copyWith(endTime: value);
+    return _copyWith(
+      endTime: value,
+      endsAtMidnight: value == endTime && endsAtMidnight,
+    );
   }
 
   NewItemScheduleDraft _copyWith({
@@ -70,6 +75,7 @@ class NewItemScheduleDraft {
     NewItemTimeMode? todoMode,
     TimeOfDay? startTime,
     TimeOfDay? endTime,
+    bool? endsAtMidnight,
   }) {
     return NewItemScheduleDraft(
       kind: kind ?? this.kind,
@@ -77,6 +83,7 @@ class NewItemScheduleDraft {
       todoMode: todoMode ?? this.todoMode,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
+      endsAtMidnight: endsAtMidnight ?? this.endsAtMidnight,
     );
   }
 

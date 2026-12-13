@@ -10,6 +10,7 @@ import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
+import 'generated/schema_v4.dart' as v4;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -17,6 +18,36 @@ void main() {
 
   setUpAll(() {
     verifier = SchemaVerifier(GeneratedHelper());
+  });
+
+  test('v3 upgrade backfills only linked occurrence dates', () async {
+    final date = DateTime(2026, 10, 31);
+    await verifier.testWithDataIntegrity(
+      oldVersion: 3,
+      newVersion: 4,
+      createOld: v3.DatabaseAtV3.new,
+      createNew: v4.DatabaseAtV4.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, db) {
+        for (final id in ['linked', 'ordinary']) {
+          batch.insert(
+              db.tasks,
+              v3.TasksCompanion.insert(
+                id: id,
+                title: '일정',
+                targetDate: Value(date),
+                routineId: Value(id == 'linked' ? 'routine' : null),
+              ));
+        }
+      },
+      validateItems: (db) async {
+        final dates = {
+          for (final item in await db.select(db.tasks).get())
+            item.id: item.occurrenceDate,
+        };
+        expect(dates, {'linked': date, 'ordinary': null});
+      },
+    );
   });
 
   group('simple database migrations', () {
