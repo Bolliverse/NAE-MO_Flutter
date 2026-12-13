@@ -6,9 +6,7 @@ import 'package:nae_mo/features/routine/domain/entities/routine_definition.dart'
 import 'package:nae_mo/features/routine/domain/entities/routine_rule.dart';
 import 'package:nae_mo/features/routine/domain/repositories/routine_repository.dart';
 import 'package:nae_mo/features/routine/domain/usecases/get_routine_occurrences.dart';
-import 'package:nae_mo/features/task/data/repositories/task_repository_provider.dart';
 import 'package:nae_mo/features/task/domain/entities/task.dart';
-import 'package:nae_mo/features/task/domain/repositories/task_repository.dart';
 import 'package:nae_mo/features/task/domain/usecases/create_task_use_case.dart';
 import 'package:nae_mo/features/task/domain/usecases/params/create_task_params.dart';
 
@@ -23,10 +21,9 @@ class ManualRoutineCandidate {
 
 /// Candidates remain virtual until a user explicitly confirms them.
 class GetManualRoutineCandidates {
-  const GetManualRoutineCandidates(this._routines, this._tasks);
+  const GetManualRoutineCandidates(this._routines);
 
   final RoutineRepository _routines;
-  final TaskRepository _tasks;
 
   Future<Result<List<ManualRoutineCandidate>>> call(
       DateTime selectedDate) async {
@@ -37,13 +34,9 @@ class GetManualRoutineCandidates {
     );
     final routinesResult = await _routines.getAll();
     if (routinesResult.failure case final failure?) return fail(failure);
-    final tasksResult = await _tasks.getTasksByDate(date);
-    if (tasksResult.failure case final failure?) return fail(failure);
-
-    final addedIds = tasksResult.data!
-        .map((task) => task.routineId)
-        .whereType<String>()
-        .toSet();
+    final claimed = await _routines.getClaimedRoutineIds(date);
+    if (claimed.failure case final failure?) return fail(failure);
+    final addedIds = claimed.data!;
     final candidates = <ManualRoutineCandidate>[];
     const occurrences = GetRoutineOccurrences();
     for (final definition in routinesResult.data!) {
@@ -106,7 +99,6 @@ final getManualRoutineCandidatesProvider =
     Provider.autoDispose<GetManualRoutineCandidates>(
         (ref) => GetManualRoutineCandidates(
               ref.watch(routineRepositoryProvider),
-              ref.watch(taskRepositoryProvider),
             ));
 
 final confirmManualRoutineCandidateProvider =

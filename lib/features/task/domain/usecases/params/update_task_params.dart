@@ -1,6 +1,8 @@
 import 'package:nae_mo/features/task/domain/entities/task.dart';
 import 'package:nae_mo/features/task/domain/validation/task_validator.dart';
 
+enum RecurringEditScope { thisItem, thisAndFollowing, all }
+
 class UpdateTaskParams {
   final String id;
   final String? title;

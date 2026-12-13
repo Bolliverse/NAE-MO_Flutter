@@ -799,8 +799,7 @@ class _UnusedTaskRepository extends Fake implements TaskRepository {}
 class _UnusedRoutineRepository extends Fake implements RoutineRepository {}
 
 class _EmptyManualRoutineCandidates extends GetManualRoutineCandidates {
-  _EmptyManualRoutineCandidates()
-      : super(_UnusedRoutineRepository(), _UnusedTaskRepository());
+  _EmptyManualRoutineCandidates() : super(_UnusedRoutineRepository());
 
   @override
   Future<Result<List<ManualRoutineCandidate>>> call(
