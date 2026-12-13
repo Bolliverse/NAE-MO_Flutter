@@ -968,6 +968,17 @@ class _MemoryRoutineRepository implements RoutineRepository {
   final created = <RoutineDefinition>[];
 
   @override
+  Future<Result<Set<String>>> getClaimedRoutineIds(DateTime date) async =>
+      success(<String>{});
+
+  @override
+  Future<Result<domain.Task>> editRecurringItems(
+    UpdateTaskParams params,
+    RecurringEditScope scope,
+  ) =>
+      throw UnimplementedError();
+
+  @override
   Future<Result<List<RoutineDefinition>>> getAll() async =>
       success(List.unmodifiable(created));
 

@@ -313,6 +313,12 @@ class $TaskTableTable extends TaskTable
   late final GeneratedColumn<String> routineId = GeneratedColumn<String>(
       'routine_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _occurrenceDateMeta =
+      const VerificationMeta('occurrenceDate');
+  @override
+  late final GeneratedColumn<DateTime> occurrenceDate =
+      GeneratedColumn<DateTime>('occurrence_date', aliasedName, true,
+          type: DriftSqlType.dateTime, requiredDuringInsert: false);
   static const VerificationMeta _isCompletedMeta =
       const VerificationMeta('isCompleted');
   @override
@@ -387,6 +393,7 @@ class $TaskTableTable extends TaskTable
         targetDate,
         categoryId,
         routineId,
+        occurrenceDate,
         isCompleted,
         hasTime,
         startDateTime,
@@ -433,6 +440,12 @@ class $TaskTableTable extends TaskTable
     if (data.containsKey('routine_id')) {
       context.handle(_routineIdMeta,
           routineId.isAcceptableOrUnknown(data['routine_id']!, _routineIdMeta));
+    }
+    if (data.containsKey('occurrence_date')) {
+      context.handle(
+          _occurrenceDateMeta,
+          occurrenceDate.isAcceptableOrUnknown(
+              data['occurrence_date']!, _occurrenceDateMeta));
     }
     if (data.containsKey('is_completed')) {
       context.handle(
@@ -497,6 +510,8 @@ class $TaskTableTable extends TaskTable
           .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
       routineId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}routine_id']),
+      occurrenceDate: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}occurrence_date']),
       isCompleted: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_completed'])!,
       hasTime: attachedDatabase.typeMapping
@@ -534,6 +549,9 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
 
   /// Links a materialized occurrence back to its routine definition.
   final String? routineId;
+
+  /// The occurrence's original day, even when moved in the calendar.
+  final DateTime? occurrenceDate;
   final bool isCompleted;
   final bool hasTime;
   final DateTime? startDateTime;
@@ -549,6 +567,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       required this.targetDate,
       this.categoryId,
       this.routineId,
+      this.occurrenceDate,
       required this.isCompleted,
       required this.hasTime,
       this.startDateTime,
@@ -572,6 +591,9 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
     }
     if (!nullToAbsent || routineId != null) {
       map['routine_id'] = Variable<String>(routineId);
+    }
+    if (!nullToAbsent || occurrenceDate != null) {
+      map['occurrence_date'] = Variable<DateTime>(occurrenceDate);
     }
     map['is_completed'] = Variable<bool>(isCompleted);
     map['has_time'] = Variable<bool>(hasTime);
@@ -602,6 +624,9 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       routineId: routineId == null && nullToAbsent
           ? const Value.absent()
           : Value(routineId),
+      occurrenceDate: occurrenceDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(occurrenceDate),
       isCompleted: Value(isCompleted),
       hasTime: Value(hasTime),
       startDateTime: startDateTime == null && nullToAbsent
@@ -630,6 +655,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       targetDate: serializer.fromJson<DateTime>(json['targetDate']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       routineId: serializer.fromJson<String?>(json['routineId']),
+      occurrenceDate: serializer.fromJson<DateTime?>(json['occurrenceDate']),
       isCompleted: serializer.fromJson<bool>(json['isCompleted']),
       hasTime: serializer.fromJson<bool>(json['hasTime']),
       startDateTime: serializer.fromJson<DateTime?>(json['startDateTime']),
@@ -651,6 +677,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       'targetDate': serializer.toJson<DateTime>(targetDate),
       'categoryId': serializer.toJson<String?>(categoryId),
       'routineId': serializer.toJson<String?>(routineId),
+      'occurrenceDate': serializer.toJson<DateTime?>(occurrenceDate),
       'isCompleted': serializer.toJson<bool>(isCompleted),
       'hasTime': serializer.toJson<bool>(hasTime),
       'startDateTime': serializer.toJson<DateTime?>(startDateTime),
@@ -669,6 +696,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
           DateTime? targetDate,
           Value<String?> categoryId = const Value.absent(),
           Value<String?> routineId = const Value.absent(),
+          Value<DateTime?> occurrenceDate = const Value.absent(),
           bool? isCompleted,
           bool? hasTime,
           Value<DateTime?> startDateTime = const Value.absent(),
@@ -684,6 +712,8 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
         targetDate: targetDate ?? this.targetDate,
         categoryId: categoryId.present ? categoryId.value : this.categoryId,
         routineId: routineId.present ? routineId.value : this.routineId,
+        occurrenceDate:
+            occurrenceDate.present ? occurrenceDate.value : this.occurrenceDate,
         isCompleted: isCompleted ?? this.isCompleted,
         hasTime: hasTime ?? this.hasTime,
         startDateTime:
@@ -705,6 +735,9 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       categoryId:
           data.categoryId.present ? data.categoryId.value : this.categoryId,
       routineId: data.routineId.present ? data.routineId.value : this.routineId,
+      occurrenceDate: data.occurrenceDate.present
+          ? data.occurrenceDate.value
+          : this.occurrenceDate,
       isCompleted:
           data.isCompleted.present ? data.isCompleted.value : this.isCompleted,
       hasTime: data.hasTime.present ? data.hasTime.value : this.hasTime,
@@ -732,6 +765,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
           ..write('targetDate: $targetDate, ')
           ..write('categoryId: $categoryId, ')
           ..write('routineId: $routineId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
           ..write('isCompleted: $isCompleted, ')
           ..write('hasTime: $hasTime, ')
           ..write('startDateTime: $startDateTime, ')
@@ -752,6 +786,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
       targetDate,
       categoryId,
       routineId,
+      occurrenceDate,
       isCompleted,
       hasTime,
       startDateTime,
@@ -770,6 +805,7 @@ class TaskTableData extends DataClass implements Insertable<TaskTableData> {
           other.targetDate == this.targetDate &&
           other.categoryId == this.categoryId &&
           other.routineId == this.routineId &&
+          other.occurrenceDate == this.occurrenceDate &&
           other.isCompleted == this.isCompleted &&
           other.hasTime == this.hasTime &&
           other.startDateTime == this.startDateTime &&
@@ -787,6 +823,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
   final Value<DateTime> targetDate;
   final Value<String?> categoryId;
   final Value<String?> routineId;
+  final Value<DateTime?> occurrenceDate;
   final Value<bool> isCompleted;
   final Value<bool> hasTime;
   final Value<DateTime?> startDateTime;
@@ -803,6 +840,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
     this.targetDate = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.routineId = const Value.absent(),
+    this.occurrenceDate = const Value.absent(),
     this.isCompleted = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.startDateTime = const Value.absent(),
@@ -820,6 +858,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
     this.targetDate = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.routineId = const Value.absent(),
+    this.occurrenceDate = const Value.absent(),
     this.isCompleted = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.startDateTime = const Value.absent(),
@@ -838,6 +877,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
     Expression<DateTime>? targetDate,
     Expression<String>? categoryId,
     Expression<String>? routineId,
+    Expression<DateTime>? occurrenceDate,
     Expression<bool>? isCompleted,
     Expression<bool>? hasTime,
     Expression<DateTime>? startDateTime,
@@ -855,6 +895,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
       if (targetDate != null) 'target_date': targetDate,
       if (categoryId != null) 'category_id': categoryId,
       if (routineId != null) 'routine_id': routineId,
+      if (occurrenceDate != null) 'occurrence_date': occurrenceDate,
       if (isCompleted != null) 'is_completed': isCompleted,
       if (hasTime != null) 'has_time': hasTime,
       if (startDateTime != null) 'start_date_time': startDateTime,
@@ -874,6 +915,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
       Value<DateTime>? targetDate,
       Value<String?>? categoryId,
       Value<String?>? routineId,
+      Value<DateTime?>? occurrenceDate,
       Value<bool>? isCompleted,
       Value<bool>? hasTime,
       Value<DateTime?>? startDateTime,
@@ -890,6 +932,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
       targetDate: targetDate ?? this.targetDate,
       categoryId: categoryId ?? this.categoryId,
       routineId: routineId ?? this.routineId,
+      occurrenceDate: occurrenceDate ?? this.occurrenceDate,
       isCompleted: isCompleted ?? this.isCompleted,
       hasTime: hasTime ?? this.hasTime,
       startDateTime: startDateTime ?? this.startDateTime,
@@ -923,6 +966,9 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
     }
     if (routineId.present) {
       map['routine_id'] = Variable<String>(routineId.value);
+    }
+    if (occurrenceDate.present) {
+      map['occurrence_date'] = Variable<DateTime>(occurrenceDate.value);
     }
     if (isCompleted.present) {
       map['is_completed'] = Variable<bool>(isCompleted.value);
@@ -963,6 +1009,7 @@ class TaskTableCompanion extends UpdateCompanion<TaskTableData> {
           ..write('targetDate: $targetDate, ')
           ..write('categoryId: $categoryId, ')
           ..write('routineId: $routineId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
           ..write('isCompleted: $isCompleted, ')
           ..write('hasTime: $hasTime, ')
           ..write('startDateTime: $startDateTime, ')
@@ -1010,6 +1057,12 @@ class $RoutineTableTable extends RoutineTable
   late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
       'start_date', aliasedName, false,
       type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _activeFromMeta =
+      const VerificationMeta('activeFrom');
+  @override
+  late final GeneratedColumn<DateTime> activeFrom = GeneratedColumn<DateTime>(
+      'active_from', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   static const VerificationMeta _endDateMeta =
       const VerificationMeta('endDate');
   @override
@@ -1097,6 +1150,7 @@ class $RoutineTableTable extends RoutineTable
         kind,
         categoryId,
         startDate,
+        activeFrom,
         endDate,
         frequency,
         creationMode,
@@ -1147,6 +1201,12 @@ class $RoutineTableTable extends RoutineTable
           startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta));
     } else if (isInserting) {
       context.missing(_startDateMeta);
+    }
+    if (data.containsKey('active_from')) {
+      context.handle(
+          _activeFromMeta,
+          activeFrom.isAcceptableOrUnknown(
+              data['active_from']!, _activeFromMeta));
     }
     if (data.containsKey('end_date')) {
       context.handle(_endDateMeta,
@@ -1221,6 +1281,8 @@ class $RoutineTableTable extends RoutineTable
           .read(DriftSqlType.string, data['${effectivePrefix}category_id']),
       startDate: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}start_date'])!,
+      activeFrom: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}active_from']),
       endDate: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}end_date']),
       frequency: attachedDatabase.typeMapping
@@ -1259,6 +1321,9 @@ class RoutineTableData extends DataClass
   final String kind;
   final String? categoryId;
   final DateTime startDate;
+
+  /// Lower bound for a split rule with the original recurrence anchor.
+  final DateTime? activeFrom;
   final DateTime? endDate;
   final String frequency;
   final String creationMode;
@@ -1276,6 +1341,7 @@ class RoutineTableData extends DataClass
       required this.kind,
       this.categoryId,
       required this.startDate,
+      this.activeFrom,
       this.endDate,
       required this.frequency,
       required this.creationMode,
@@ -1297,6 +1363,9 @@ class RoutineTableData extends DataClass
       map['category_id'] = Variable<String>(categoryId);
     }
     map['start_date'] = Variable<DateTime>(startDate);
+    if (!nullToAbsent || activeFrom != null) {
+      map['active_from'] = Variable<DateTime>(activeFrom);
+    }
     if (!nullToAbsent || endDate != null) {
       map['end_date'] = Variable<DateTime>(endDate);
     }
@@ -1328,6 +1397,9 @@ class RoutineTableData extends DataClass
           ? const Value.absent()
           : Value(categoryId),
       startDate: Value(startDate),
+      activeFrom: activeFrom == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeFrom),
       endDate: endDate == null && nullToAbsent
           ? const Value.absent()
           : Value(endDate),
@@ -1359,6 +1431,7 @@ class RoutineTableData extends DataClass
       kind: serializer.fromJson<String>(json['kind']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       startDate: serializer.fromJson<DateTime>(json['startDate']),
+      activeFrom: serializer.fromJson<DateTime?>(json['activeFrom']),
       endDate: serializer.fromJson<DateTime?>(json['endDate']),
       frequency: serializer.fromJson<String>(json['frequency']),
       creationMode: serializer.fromJson<String>(json['creationMode']),
@@ -1381,6 +1454,7 @@ class RoutineTableData extends DataClass
       'kind': serializer.toJson<String>(kind),
       'categoryId': serializer.toJson<String?>(categoryId),
       'startDate': serializer.toJson<DateTime>(startDate),
+      'activeFrom': serializer.toJson<DateTime?>(activeFrom),
       'endDate': serializer.toJson<DateTime?>(endDate),
       'frequency': serializer.toJson<String>(frequency),
       'creationMode': serializer.toJson<String>(creationMode),
@@ -1401,6 +1475,7 @@ class RoutineTableData extends DataClass
           String? kind,
           Value<String?> categoryId = const Value.absent(),
           DateTime? startDate,
+          Value<DateTime?> activeFrom = const Value.absent(),
           Value<DateTime?> endDate = const Value.absent(),
           String? frequency,
           String? creationMode,
@@ -1418,6 +1493,7 @@ class RoutineTableData extends DataClass
         kind: kind ?? this.kind,
         categoryId: categoryId.present ? categoryId.value : this.categoryId,
         startDate: startDate ?? this.startDate,
+        activeFrom: activeFrom.present ? activeFrom.value : this.activeFrom,
         endDate: endDate.present ? endDate.value : this.endDate,
         frequency: frequency ?? this.frequency,
         creationMode: creationMode ?? this.creationMode,
@@ -1438,6 +1514,8 @@ class RoutineTableData extends DataClass
       categoryId:
           data.categoryId.present ? data.categoryId.value : this.categoryId,
       startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      activeFrom:
+          data.activeFrom.present ? data.activeFrom.value : this.activeFrom,
       endDate: data.endDate.present ? data.endDate.value : this.endDate,
       frequency: data.frequency.present ? data.frequency.value : this.frequency,
       creationMode: data.creationMode.present
@@ -1464,6 +1542,7 @@ class RoutineTableData extends DataClass
           ..write('kind: $kind, ')
           ..write('categoryId: $categoryId, ')
           ..write('startDate: $startDate, ')
+          ..write('activeFrom: $activeFrom, ')
           ..write('endDate: $endDate, ')
           ..write('frequency: $frequency, ')
           ..write('creationMode: $creationMode, ')
@@ -1486,6 +1565,7 @@ class RoutineTableData extends DataClass
       kind,
       categoryId,
       startDate,
+      activeFrom,
       endDate,
       frequency,
       creationMode,
@@ -1506,6 +1586,7 @@ class RoutineTableData extends DataClass
           other.kind == this.kind &&
           other.categoryId == this.categoryId &&
           other.startDate == this.startDate &&
+          other.activeFrom == this.activeFrom &&
           other.endDate == this.endDate &&
           other.frequency == this.frequency &&
           other.creationMode == this.creationMode &&
@@ -1525,6 +1606,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
   final Value<String> kind;
   final Value<String?> categoryId;
   final Value<DateTime> startDate;
+  final Value<DateTime?> activeFrom;
   final Value<DateTime?> endDate;
   final Value<String> frequency;
   final Value<String> creationMode;
@@ -1543,6 +1625,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
     this.kind = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.startDate = const Value.absent(),
+    this.activeFrom = const Value.absent(),
     this.endDate = const Value.absent(),
     this.frequency = const Value.absent(),
     this.creationMode = const Value.absent(),
@@ -1562,6 +1645,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
     required String kind,
     this.categoryId = const Value.absent(),
     required DateTime startDate,
+    this.activeFrom = const Value.absent(),
     this.endDate = const Value.absent(),
     required String frequency,
     required String creationMode,
@@ -1586,6 +1670,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
     Expression<String>? kind,
     Expression<String>? categoryId,
     Expression<DateTime>? startDate,
+    Expression<DateTime>? activeFrom,
     Expression<DateTime>? endDate,
     Expression<String>? frequency,
     Expression<String>? creationMode,
@@ -1605,6 +1690,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
       if (kind != null) 'kind': kind,
       if (categoryId != null) 'category_id': categoryId,
       if (startDate != null) 'start_date': startDate,
+      if (activeFrom != null) 'active_from': activeFrom,
       if (endDate != null) 'end_date': endDate,
       if (frequency != null) 'frequency': frequency,
       if (creationMode != null) 'creation_mode': creationMode,
@@ -1626,6 +1712,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
       Value<String>? kind,
       Value<String?>? categoryId,
       Value<DateTime>? startDate,
+      Value<DateTime?>? activeFrom,
       Value<DateTime?>? endDate,
       Value<String>? frequency,
       Value<String>? creationMode,
@@ -1644,6 +1731,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
       kind: kind ?? this.kind,
       categoryId: categoryId ?? this.categoryId,
       startDate: startDate ?? this.startDate,
+      activeFrom: activeFrom ?? this.activeFrom,
       endDate: endDate ?? this.endDate,
       frequency: frequency ?? this.frequency,
       creationMode: creationMode ?? this.creationMode,
@@ -1676,6 +1764,9 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
     }
     if (startDate.present) {
       map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (activeFrom.present) {
+      map['active_from'] = Variable<DateTime>(activeFrom.value);
     }
     if (endDate.present) {
       map['end_date'] = Variable<DateTime>(endDate.value);
@@ -1724,6 +1815,7 @@ class RoutineTableCompanion extends UpdateCompanion<RoutineTableData> {
           ..write('kind: $kind, ')
           ..write('categoryId: $categoryId, ')
           ..write('startDate: $startDate, ')
+          ..write('activeFrom: $activeFrom, ')
           ..write('endDate: $endDate, ')
           ..write('frequency: $frequency, ')
           ..write('creationMode: $creationMode, ')
@@ -1920,6 +2012,7 @@ typedef $$TaskTableTableCreateCompanionBuilder = TaskTableCompanion Function({
   Value<DateTime> targetDate,
   Value<String?> categoryId,
   Value<String?> routineId,
+  Value<DateTime?> occurrenceDate,
   Value<bool> isCompleted,
   Value<bool> hasTime,
   Value<DateTime?> startDateTime,
@@ -1937,6 +2030,7 @@ typedef $$TaskTableTableUpdateCompanionBuilder = TaskTableCompanion Function({
   Value<DateTime> targetDate,
   Value<String?> categoryId,
   Value<String?> routineId,
+  Value<DateTime?> occurrenceDate,
   Value<bool> isCompleted,
   Value<bool> hasTime,
   Value<DateTime?> startDateTime,
@@ -1976,6 +2070,10 @@ class $$TaskTableTableFilterComposer
 
   ColumnFilters<String> get routineId => $composableBuilder(
       column: $table.routineId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get occurrenceDate => $composableBuilder(
+      column: $table.occurrenceDate,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get isCompleted => $composableBuilder(
       column: $table.isCompleted, builder: (column) => ColumnFilters(column));
@@ -2030,6 +2128,10 @@ class $$TaskTableTableOrderingComposer
   ColumnOrderings<String> get routineId => $composableBuilder(
       column: $table.routineId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<DateTime> get occurrenceDate => $composableBuilder(
+      column: $table.occurrenceDate,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get isCompleted => $composableBuilder(
       column: $table.isCompleted, builder: (column) => ColumnOrderings(column));
 
@@ -2083,6 +2185,9 @@ class $$TaskTableTableAnnotationComposer
 
   GeneratedColumn<String> get routineId =>
       $composableBuilder(column: $table.routineId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get occurrenceDate => $composableBuilder(
+      column: $table.occurrenceDate, builder: (column) => column);
 
   GeneratedColumn<bool> get isCompleted => $composableBuilder(
       column: $table.isCompleted, builder: (column) => column);
@@ -2141,6 +2246,7 @@ class $$TaskTableTableTableManager extends RootTableManager<
             Value<DateTime> targetDate = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
             Value<String?> routineId = const Value.absent(),
+            Value<DateTime?> occurrenceDate = const Value.absent(),
             Value<bool> isCompleted = const Value.absent(),
             Value<bool> hasTime = const Value.absent(),
             Value<DateTime?> startDateTime = const Value.absent(),
@@ -2158,6 +2264,7 @@ class $$TaskTableTableTableManager extends RootTableManager<
             targetDate: targetDate,
             categoryId: categoryId,
             routineId: routineId,
+            occurrenceDate: occurrenceDate,
             isCompleted: isCompleted,
             hasTime: hasTime,
             startDateTime: startDateTime,
@@ -2175,6 +2282,7 @@ class $$TaskTableTableTableManager extends RootTableManager<
             Value<DateTime> targetDate = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
             Value<String?> routineId = const Value.absent(),
+            Value<DateTime?> occurrenceDate = const Value.absent(),
             Value<bool> isCompleted = const Value.absent(),
             Value<bool> hasTime = const Value.absent(),
             Value<DateTime?> startDateTime = const Value.absent(),
@@ -2192,6 +2300,7 @@ class $$TaskTableTableTableManager extends RootTableManager<
             targetDate: targetDate,
             categoryId: categoryId,
             routineId: routineId,
+            occurrenceDate: occurrenceDate,
             isCompleted: isCompleted,
             hasTime: hasTime,
             startDateTime: startDateTime,
@@ -2231,6 +2340,7 @@ typedef $$RoutineTableTableCreateCompanionBuilder = RoutineTableCompanion
   required String kind,
   Value<String?> categoryId,
   required DateTime startDate,
+  Value<DateTime?> activeFrom,
   Value<DateTime?> endDate,
   required String frequency,
   required String creationMode,
@@ -2251,6 +2361,7 @@ typedef $$RoutineTableTableUpdateCompanionBuilder = RoutineTableCompanion
   Value<String> kind,
   Value<String?> categoryId,
   Value<DateTime> startDate,
+  Value<DateTime?> activeFrom,
   Value<DateTime?> endDate,
   Value<String> frequency,
   Value<String> creationMode,
@@ -2288,6 +2399,9 @@ class $$RoutineTableTableFilterComposer
 
   ColumnFilters<DateTime> get startDate => $composableBuilder(
       column: $table.startDate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get activeFrom => $composableBuilder(
+      column: $table.activeFrom, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get endDate => $composableBuilder(
       column: $table.endDate, builder: (column) => ColumnFilters(column));
@@ -2347,6 +2461,9 @@ class $$RoutineTableTableOrderingComposer
   ColumnOrderings<DateTime> get startDate => $composableBuilder(
       column: $table.startDate, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<DateTime> get activeFrom => $composableBuilder(
+      column: $table.activeFrom, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get endDate => $composableBuilder(
       column: $table.endDate, builder: (column) => ColumnOrderings(column));
 
@@ -2405,6 +2522,9 @@ class $$RoutineTableTableAnnotationComposer
 
   GeneratedColumn<DateTime> get startDate =>
       $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get activeFrom => $composableBuilder(
+      column: $table.activeFrom, builder: (column) => column);
 
   GeneratedColumn<DateTime> get endDate =>
       $composableBuilder(column: $table.endDate, builder: (column) => column);
@@ -2471,6 +2591,7 @@ class $$RoutineTableTableTableManager extends RootTableManager<
             Value<String> kind = const Value.absent(),
             Value<String?> categoryId = const Value.absent(),
             Value<DateTime> startDate = const Value.absent(),
+            Value<DateTime?> activeFrom = const Value.absent(),
             Value<DateTime?> endDate = const Value.absent(),
             Value<String> frequency = const Value.absent(),
             Value<String> creationMode = const Value.absent(),
@@ -2490,6 +2611,7 @@ class $$RoutineTableTableTableManager extends RootTableManager<
             kind: kind,
             categoryId: categoryId,
             startDate: startDate,
+            activeFrom: activeFrom,
             endDate: endDate,
             frequency: frequency,
             creationMode: creationMode,
@@ -2509,6 +2631,7 @@ class $$RoutineTableTableTableManager extends RootTableManager<
             required String kind,
             Value<String?> categoryId = const Value.absent(),
             required DateTime startDate,
+            Value<DateTime?> activeFrom = const Value.absent(),
             Value<DateTime?> endDate = const Value.absent(),
             required String frequency,
             required String creationMode,
@@ -2528,6 +2651,7 @@ class $$RoutineTableTableTableManager extends RootTableManager<
             kind: kind,
             categoryId: categoryId,
             startDate: startDate,
+            activeFrom: activeFrom,
             endDate: endDate,
             frequency: frequency,
             creationMode: creationMode,

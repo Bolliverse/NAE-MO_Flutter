@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nae_mo/core/errors/failure.dart';
 import 'package:nae_mo/core/utils/result.dart' as result;
 import 'package:nae_mo/features/category/domain/entities/category.dart';
+import 'package:nae_mo/features/routine/domain/usecases/routine_use_cases.dart';
 import 'package:nae_mo/features/task/domain/entities/task.dart';
 import 'package:nae_mo/features/task/domain/usecases/params/create_task_params.dart';
 import 'package:nae_mo/features/task/domain/usecases/params/update_task_params.dart';
@@ -14,6 +15,69 @@ import 'package:nae_mo/features/task/presentation/states/new_item_schedule_draft
 import 'package:nae_mo/features/task/presentation/widgets/new_item_category_input.dart';
 
 void main() {
+  testWidgets('repeat scope can be canceled and applied to following items',
+      (tester) async {
+    final task = _editableItem(TaskKind.todo, routineId: 'daily');
+    final scopes = <RecurringEditScope>[];
+    final updates = <UpdateTaskParams>[];
+    await _pump(
+      tester,
+      initialTask: task,
+      updater: (params) async {
+        updates.add(params);
+        return result.success(task);
+      },
+      overrides: [
+        editRecurringItemsProvider.overrideWithValue((params, scope) async {
+          updates.add(params);
+          scopes.add(scope);
+          return result.success(task);
+        }),
+      ],
+    );
+    final save = find.byKey(const Key('newItemSaveButton'));
+    await tester.enterText(find.byKey(const Key('newItemTitleField')), '새 제목');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('이 항목만'), findsOneWidget);
+    expect(find.text('전체 반복'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(updates, isEmpty);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('이 항목과 이후'));
+    await tester.pump();
+    expect(scopes, [RecurringEditScope.thisAndFollowing]);
+    expect(updates.single.title, '새 제목');
+  });
+
+  testWidgets('recurring date moves offer only the single-item scope',
+      (tester) async {
+    final task = _editableItem(TaskKind.todo, routineId: 'daily');
+    UpdateTaskParams? updated;
+    await _pump(tester, initialTask: task, updater: (params) async {
+      updated = params;
+      return result.success(task);
+    });
+    await tester.tap(find.byKey(const Key('editItemDateButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('newItemSaveButton')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<SimpleDialogOption>(
+              find.byKey(const Key('recurringEditScope-all')),
+            )
+            .onPressed,
+        isNull);
+    await tester.tap(find.text('이 항목만'));
+    await tester.pump();
+    expect(updated?.targetDate, DateTime(2026, 8, 4));
+  });
   testWidgets('create mode has no delete action', (tester) async {
     await _pump(tester);
     expect(find.byKey(const Key('itemDeleteButton')), findsNothing);
@@ -824,9 +888,11 @@ Future<void> _pump(
   ItemUpdater? updater,
   ItemDeleter? deleter,
   VoidCallback? onDeleted,
+  List<Override> overrides = const [],
 }) {
   return tester.pumpWidget(
     ProviderScope(
+      overrides: overrides,
       child: MaterialApp(
         home: NewItemPage(
           selectedDate: DateTime(2026, 8, 3),
@@ -892,10 +958,11 @@ final _savedTodo = Task(
   createdAt: DateTime(2026, 8, 3, 12),
 );
 
-Task _editableItem(TaskKind kind) => Task(
+Task _editableItem(TaskKind kind, {String? routineId}) => Task(
       id: '${kind.name}-existing',
       title: kind == TaskKind.event ? '팀 회의' : '회의록 작성',
       kind: kind,
+      routineId: routineId,
       targetDate: DateTime(2026, 8, 3),
       isCompleted: false,
       hasTime: false,
